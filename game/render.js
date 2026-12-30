@@ -261,7 +261,9 @@ function drawHUD(ctx, state) {
   ctx.fillStyle = '#f5e6c8';
   ctx.font = 'bold 30px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(`END ${match.end} / 8`, 24, 42);
+  // A tie after 8 ends goes to an extra end: show it as EXTRA, not "END 9 / 8".
+  const endLabel = match.end <= 8 ? `END ${match.end} / 8` : 'EXTRA END';
+  ctx.fillText(endLabel, 24, 42);
   ctx.textAlign = 'center';
   const hammerDot = match.hammer === 'red' ? '● RED' : '● YELLOW';
   ctx.fillStyle = match.hammer === 'red' ? '#ff7a66' : '#ffd94d';
