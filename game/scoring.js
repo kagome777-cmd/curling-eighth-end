@@ -1,7 +1,7 @@
 // scoring.js — one job: who scores, how much, and who holds the hammer.
 // Pure functions over stone lists and match state, no DOM.
 
-import { ENDS_PER_MATCH, distToButton, inHouse } from './constants.js';
+import { ENDS_PER_MATCH, STONES_PER_TEAM_PER_END, distToButton, inHouse } from './constants.js';
 
 // Score one end. Returns { red, yellow, scoringTeam } where scoringTeam is
 // 'red' | 'yellow' | null (blank end). Only stones inside the house count;
@@ -17,6 +17,12 @@ export function scoreEnd(stones) {
     else yellowBest = Math.min(yellowBest, d);
   }
   if (redBest === Infinity && yellowBest === Infinity) {
+    return { red: 0, yellow: 0, scoringTeam: null };
+  }
+  // An exact tie (both finite, equal distance) scores for nobody: a blank
+  // end, hammer unchanged. Float physics makes it near-impossible, but the
+  // fall-through used to hand the hammer to the wrong team.
+  if (redBest === yellowBest) {
     return { red: 0, yellow: 0, scoringTeam: null };
   }
   if (redBest < yellowBest) {
@@ -56,6 +62,19 @@ export function matchWinner(match) {
 // Fresh match state. RED (the player) holds the hammer in end 1.
 export function newMatch() {
   return { end: 1, hammer: 'red', score: { red: 0, yellow: 0 } };
+}
+
+// Stones left per team after `stonesThrown` throws in this end. The first
+// thrower is the non-hammer team, so the split depends on the hammer:
+// assuming RED throws first is wrong whenever RED holds the hammer.
+export function stonesLeft(match, stonesThrown) {
+  const first = match.hammer === 'red' ? 'yellow' : 'red';
+  const firstThrown = Math.ceil(stonesThrown / 2);
+  const secondThrown = Math.floor(stonesThrown / 2);
+  return {
+    red: STONES_PER_TEAM_PER_END - (first === 'red' ? firstThrown : secondThrown),
+    yellow: STONES_PER_TEAM_PER_END - (first === 'yellow' ? firstThrown : secondThrown),
+  };
 }
 
 // Which team throws next in this end? The hammer team throws last, so the

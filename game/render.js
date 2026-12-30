@@ -11,6 +11,7 @@ import {
 } from './constants.js';
 import { visibleTrail } from './sweeping.js';
 import { simulatePath } from './physics.js';
+import { stonesLeft } from './scoring.js';
 
 const WOOD_DARK = '#5d3a22';
 const WOOD = '#8a5a34';
@@ -275,9 +276,8 @@ function drawHUD(ctx, state) {
   ctx.font = '17px system-ui, sans-serif';
   ctx.fillStyle = '#d8c49a';
   ctx.textAlign = 'left';
-  const redLeft = 8 - Math.ceil(stonesThrown / 2);
-  const yelLeft = 8 - Math.floor(stonesThrown / 2);
-  ctx.fillText(`STONES LEFT  RED ${Math.max(0, redLeft)} · YELLOW ${Math.max(0, yelLeft)}`, 24, 58);
+  const left = stonesLeft(match, stonesThrown);
+  ctx.fillText(`STONES LEFT  RED ${Math.max(0, left.red)} · YELLOW ${Math.max(0, left.yellow)}`, 24, 58);
   if (message) {
     ctx.textAlign = 'right';
     ctx.fillText(message, CANVAS_W - 24, 58);

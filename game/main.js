@@ -58,11 +58,13 @@ function snapshotStones() {
   return state.stones.map((s) => ({ id: s.id, x: s.x, y: s.y, team: s.team, inPlay: s.inPlay }));
 }
 
-// Free-guard-zone rule: during the first four stones of an end, a guard in
-// the zone that is knocked out of play is restored and the shooter is removed.
+// Free-guard-zone rule: during the first four stones of an end, every guard
+// in the zone that is knocked out of play is restored and the shooter is
+// removed. Returns true when at least one guard was restored.
 function enforceFreeGuardZone() {
-  if (state.throwStonesThrown >= 4) return;
+  if (state.throwStonesThrown >= 4) return false;
   const shot = state.slidingStone;
+  let restored = 0;
   for (const snap of state.throwSnapshot) {
     if (!snap.inPlay) continue;
     if (!inFreeGuardZone(snap.x, snap.y)) continue;
@@ -74,14 +76,19 @@ function enforceFreeGuardZone() {
       stone.vy = 0;
       stone.inPlay = true;
       stone.moving = false;
-      if (shot) {
-        shot.inPlay = false;
-        shot.moving = false;
-      }
-      state.message = 'FREE-GUARD ZONE — guard restored, shooter removed';
-      return;
+      restored += 1;
     }
   }
+  if (restored > 0) {
+    if (shot) {
+      shot.inPlay = false;
+      shot.moving = false;
+    }
+    const guardWord = restored === 1 ? 'guard' : 'guards';
+    state.message = `FREE-GUARD ZONE — ${guardWord} restored, shooter removed`;
+    return true;
+  }
+  return false;
 }
 
 // Throw a stone for `team` with a launch angle, weight and curl.
@@ -121,15 +128,19 @@ function aiThrow() {
 }
 
 // After all stones stop moving: hog-line removals, FGZ enforcement, then the
-// next throw — or the end score when 16 stones are down.
+// next throw — or the end score when 16 stones are down. A rule message
+// (hog line / free-guard zone) is preserved, not overwritten by the
+// "to throw" message.
 function settleEnd() {
+  let ruleMessage = false;
   for (const s of state.stones) {
     if (s.inPlay && failedHogLine(s)) {
       s.inPlay = false;
       state.message = 'HOG LINE — stone did not cross, removed';
+      ruleMessage = true;
     }
   }
-  enforceFreeGuardZone();
+  if (enforceFreeGuardZone()) ruleMessage = true;
   state.slidingStone = null;
   sweep(false);
   if (state.stonesThrown >= STONES_PER_TEAM_PER_END * 2) {
@@ -142,7 +153,9 @@ function settleEnd() {
   }
   state.turn = nextThrower(state.match, state.stonesThrown);
   state.phase = 'aim';
-  state.message = state.turn === 'red' ? 'RED to throw' : 'YELLOW to throw';
+  if (!ruleMessage) {
+    state.message = state.turn === 'red' ? 'RED to throw' : 'YELLOW to throw';
+  }
 }
 
 function nextEnd() {
@@ -165,7 +178,7 @@ function restartMatch() {
   state.trail = createTrail();
   state.turn = nextThrower(state.match, 0);
   state.phase = 'aim';
-  state.message = 'RED to throw';
+  state.message = state.turn === 'red' ? 'RED to throw' : 'YELLOW to throw';
 }
 
 // --- Input ---
@@ -279,7 +292,10 @@ function applyDemo(kind) {
   if (kind === 'cover') {
     // End 3, mid-slide: a red stone curling in with a brush trail, both
     // teams' stones in and around the house, HUD showing END 3/8.
-    state.match = { end: 3, hammer: 'red', score: { red: 4, yellow: 2 } };
+    // Hammer is YELLOW on purpose: with RED throwing first, 7 stones down
+    // means 4 red and 3 yellow thrown, and the 7th (sliding) stone is red —
+    // turn-order-consistent with the stones on the ice.
+    state.match = { end: 3, hammer: 'yellow', score: { red: 4, yellow: 2 } };
     state.stonesThrown = 7;
     state.stones = demoStones([
       ['red', 640, 190, 1],
