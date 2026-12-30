@@ -9,7 +9,7 @@
 // copies files and builds the dossier from them, nothing time- or
 // random-dependent, so the output is deterministic by construction.
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { buildDossier, DossierError } from './vendor/makefun-game.ts';
@@ -37,7 +37,14 @@ const caps: DossierCaps = {
 };
 
 try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
+  const dossier = buildDossier(out, caps);
+  writeFileSync(join(out, 'dossier.json'), dossier);
+  // A local run reports what was handed in, so a missing screenshot or an
+  // over-cap dossier is visible here, not only at submit time.
+  const shotCount = existsSync(join(here, 'screenshots'))
+    ? readdirSync(join(here, 'screenshots')).filter((n) => !n.startsWith('.')).length
+    : 0;
+  console.log(`main.ts: wrote ${out}/dossier.json (${dossier.length} bytes, ${shotCount} screenshots)`);
 } catch (err) {
   if (err instanceof DossierError) {
     console.error(`main.ts: no dossier.json written: ${err.message}`);
