@@ -353,7 +353,9 @@ function applyDemo(kind) {
     state.message = 'HAMMER STONE — FINAL END, TIED 4–4';
   } else if (kind === 'aim') {
     // End 1, player aiming: curl arrow, weight meter, predicted path.
-    state.match = { end: 1, hammer: 'red', score: { red: 0, yellow: 0 } };
+    // Hammer is YELLOW, so RED (non-hammer) throws first: 0 stones down,
+    // RED to throw, stones left R8/Y8 — turn-order-consistent.
+    state.match = { end: 1, hammer: 'yellow', score: { red: 0, yellow: 0 } };
     state.stonesThrown = 0;
     state.stones = [];
     state.aimAngle = -0.06;
@@ -366,7 +368,7 @@ function applyDemo(kind) {
     state.match = { end: 3, hammer: 'yellow', score: { red: 2, yellow: 0 } };
     state.stonesThrown = 16;
     state.stones = demoStones([
-      ['red', 640, 190, 1],
+      ['red', 634, 210, 1],
       ['red', 668, 214, -1],
       ['yellow', 612, 238, 1],
       ['red', 700, 250, 1],
@@ -383,7 +385,7 @@ function applyDemo(kind) {
       ['yellow', 676, 208, -1],
       ['red', 604, 226, 1],
       ['yellow', 716, 240, 1],
-      ['red', 588, 250, -1],
+      ['red', 584, 254, -1],
       ['yellow', 660, 262, 1],
       ['red', 730, 180, 1],
       ['yellow', 596, 168, -1],
