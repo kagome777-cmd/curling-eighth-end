@@ -15,6 +15,7 @@ import { stepSheet, failedHogLine } from './physics.js';
 import { createTrail, addTrailPoint, brushPosition } from './sweeping.js';
 import { planThrow, DIFFICULTIES } from './ai-skip.js';
 import { scoreEnd, applyEndScore, matchOver, newMatch, nextThrower } from './scoring.js';
+import { shotOutcome } from './shotcall.js';
 import { render } from './render.js';
 import { click, clack, sweep, chime } from './audio.js';
 
@@ -30,6 +31,11 @@ const state = {
   aimAngle: 0,
   weightName: 'draw',
   curl: 1,
+  // The shot the skip has called for the throw being played (a weight name
+  // for the player, a plan kind for the AI) — the banner names it. The
+  // verdict on the stone that just settled, shown until the next throw.
+  calledShot: 'draw',
+  shotCallout: '',
   difficulty: 'Regional',
   difficultyIdx: 1,
   trail: createTrail(),
@@ -104,6 +110,7 @@ function throwStone(team, angle, weight, curl) {
   state.throwStonesThrown = state.stonesThrown;
   state.stonesThrown += 1;
   state.phase = 'slide';
+  state.shotCallout = ''; // the last verdict is replaced by the new shot
   state.message = team === 'red' ? 'RED stone sliding — hold S to sweep' : 'YELLOW stone sliding';
   click();
 }
@@ -111,6 +118,7 @@ function throwStone(team, angle, weight, curl) {
 // The player throws from the current aim.
 function playerThrow() {
   if (state.phase !== 'aim' || state.turn !== 'red') return;
+  state.calledShot = state.weightName;
   throwStone('red', state.aimAngle, WEIGHTS[state.weightName], state.curl);
 }
 
@@ -123,6 +131,7 @@ function aiThrow() {
     aiTeam: 'yellow',
     difficulty: state.difficulty,
   });
+  state.calledShot = plan.kind;
   state.message = `YELLOW skip calls a ${plan.kind}`;
   throwStone('yellow', plan.angle, plan.weight, plan.curl);
 }
@@ -143,6 +152,10 @@ function settleEnd() {
   if (enforceFreeGuardZone()) ruleMessage = true;
   state.slidingStone = null;
   sweep(false);
+  // The verdict on the stone that just settled — the broadcast callout,
+  // shown in the banner until the next throw. A removed stone gets none.
+  const settled = state.stones[state.stones.length - 1];
+  state.shotCallout = shotOutcome(state.stones, settled) || '';
   if (state.stonesThrown >= STONES_PER_TEAM_PER_END * 2) {
     const endScore = scoreEnd(state.stones);
     state.endScore = endScore;
@@ -168,6 +181,8 @@ function nextEnd() {
   state.trail = createTrail();
   state.turn = nextThrower(state.match, 0);
   state.phase = 'aim';
+  state.calledShot = 'draw';
+  state.shotCallout = '';
   state.message = state.turn === 'red' ? 'RED to throw' : 'YELLOW to throw';
 }
 
@@ -178,7 +193,16 @@ function restartMatch() {
   state.trail = createTrail();
   state.turn = nextThrower(state.match, 0);
   state.phase = 'aim';
+  state.calledShot = 'draw';
+  state.shotCallout = '';
   state.message = state.turn === 'red' ? 'RED to throw' : 'YELLOW to throw';
+}
+
+// Pick a weight: the weight IS the called shot (draw/guard/normal/takeout),
+// so the banner names it at once.
+function setWeight(name) {
+  state.weightName = name;
+  state.calledShot = name;
 }
 
 // --- Input ---
@@ -243,21 +267,21 @@ window.addEventListener('keydown', (e) => {
     state.difficulty = DIFFICULTIES[state.difficultyIdx];
     state.message = `AI skip: ${state.difficulty}`;
   }
-  if (e.key === '1') state.weightName = 'draw';
-  if (e.key === '2') state.weightName = 'guard';
-  if (e.key === '3') state.weightName = 'normal';
-  if (e.key === '4') state.weightName = 'takeout';
+  if (e.key === '1') setWeight('draw');
+  if (e.key === '2') setWeight('guard');
+  if (e.key === '3') setWeight('normal');
+  if (e.key === '4') setWeight('takeout');
   if (e.key === 'ArrowLeft') state.aimAngle = Math.max(-0.45, state.aimAngle - 0.02);
   if (e.key === 'ArrowRight') state.aimAngle = Math.min(0.45, state.aimAngle + 0.02);
   if (e.key === 'ArrowUp') {
     const order = ['draw', 'guard', 'normal', 'takeout'];
     const i = order.indexOf(state.weightName);
-    state.weightName = order[Math.min(order.length - 1, i + 1)];
+    setWeight(order[Math.min(order.length - 1, i + 1)]);
   }
   if (e.key === 'ArrowDown') {
     const order = ['draw', 'guard', 'normal', 'takeout'];
     const i = order.indexOf(state.weightName);
-    state.weightName = order[Math.max(0, i - 1)];
+    setWeight(order[Math.max(0, i - 1)]);
   }
   if (e.key === 'n' || e.key === 'N') {
     if (state.phase === 'endscore') nextEnd();
@@ -290,22 +314,29 @@ function applyDemo(kind) {
   state.phase = 'aim';
   state.turn = 'red';
   if (kind === 'cover') {
-    // End 3, mid-slide: a red stone curling in with a brush trail, both
-    // teams' stones in and around the house, HUD showing END 3/8.
-    // Hammer is YELLOW on purpose: with RED throwing first, 7 stones down
-    // means 4 red and 3 yellow thrown, and the 7th (sliding) stone is red —
-    // turn-order-consistent with the stones on the ice.
-    state.match = { end: 3, hammer: 'yellow', score: { red: 4, yellow: 2 } };
-    state.stonesThrown = 7;
+    // END 8 — the final end, the title's own climax: tied 4–4, the hammer
+    // stone sliding, both teams' stones crowded in and around the house.
+    // Hammer is YELLOW, so RED threw first: 15 stones down means 8 red and
+    // 7 yellow thrown, and the 16th (sliding) stone is YELLOW's hammer stone.
+    // 11 stones stand (6 red, 5 yellow); 4 were removed. Stones left: RED 0,
+    // YELLOW 1 — the hammer stone in flight. Turn-order-consistent by the
+    // same count the stonesLeft check proves.
+    state.match = { end: 8, hammer: 'yellow', score: { red: 4, yellow: 4 } };
+    state.stonesThrown = 15;
     state.stones = demoStones([
-      ['red', 640, 190, 1],
-      ['yellow', 668, 205, -1],
-      ['red', 612, 228, 1],
-      ['yellow', 700, 172, 1],
-      ['red', 590, 262, -1],
-      ['yellow', 742, 260, 1],
+      ['red', 640, 184, 1],
+      ['yellow', 668, 206, -1],
+      ['red', 610, 218, 1],
+      ['yellow', 694, 176, 1],
+      ['red', 596, 254, -1],
+      ['yellow', 720, 244, 1],
+      ['red', 664, 244, 1],
+      ['yellow', 566, 238, -1],
+      ['red', 702, 274, 1],
+      ['yellow', 640, 270, 1],
+      ['red', 614, 164, -1],
     ]);
-    const sliding = newStone('red', 622, 520);
+    const sliding = newStone('yellow', 622, 520);
     sliding.vx = 6;
     sliding.vy = -95;
     sliding.curl = 1;
@@ -314,11 +345,12 @@ function applyDemo(kind) {
     state.slidingStone = sliding;
     state.phase = 'slide';
     state.sweeping = true;
+    state.calledShot = 'draw';
     const now = performance.now();
     for (let i = 0; i < 26; i++) {
       addTrailPoint(state.trail, 606 + i * 0.7, 830 - i * 12, now - (26 - i) * 240);
     }
-    state.message = 'RED sweeping — the line bends';
+    state.message = 'HAMMER STONE — FINAL END, TIED 4–4';
   } else if (kind === 'aim') {
     // End 1, player aiming: curl arrow, weight meter, predicted path.
     state.match = { end: 1, hammer: 'red', score: { red: 0, yellow: 0 } };
@@ -326,6 +358,7 @@ function applyDemo(kind) {
     state.stones = [];
     state.aimAngle = -0.06;
     state.weightName = 'draw';
+    state.calledShot = 'draw';
     state.curl = 1;
     state.message = 'RED to throw — aim with the mouse';
   } else if (kind === 'score') {
@@ -339,6 +372,7 @@ function applyDemo(kind) {
       ['red', 700, 250, 1],
     ]);
     state.endScore = { red: 2, yellow: 0, scoringTeam: 'red' };
+    state.shotCallout = 'SHOT ROCK';
     state.phase = 'endscore';
   } else if (kind === 'takeout') {
     // End 5, crowded house: yellow about to take out the red shot rock.
@@ -355,6 +389,7 @@ function applyDemo(kind) {
       ['yellow', 596, 168, -1],
     ]);
     state.turn = 'yellow';
+    state.calledShot = 'takeout';
     state.message = 'YELLOW skip calls a takeout';
   }
 }

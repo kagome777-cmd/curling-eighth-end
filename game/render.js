@@ -12,6 +12,7 @@ import {
 import { visibleTrail } from './sweeping.js';
 import { simulatePath } from './physics.js';
 import { stonesLeft } from './scoring.js';
+import { calledShotName } from './shotcall.js';
 
 const WOOD_DARK = '#5d3a22';
 const WOOD = '#8a5a34';
@@ -205,13 +206,16 @@ function drawCurlArrow(ctx, stone) {
   ctx.fillText(dir > 0 ? 'CURLS RIGHT' : 'CURLS LEFT', x + dir * 52, y - STONE_R - 40);
 }
 
-// Aim preview: dotted predicted path + weight meter + turn label.
+// Aim preview: bold gold predicted path + weight meter + turn label. The
+// path is the shot the skip called, so it is drawn to be seen at 768x480:
+// gold, 4px, with a gold landing ring. (The old pale-white dotted line was
+// nearly invisible on pale ice — audit §5 item 2.)
 function drawAim(ctx, state) {
   const { aimAngle, weightName, curl, stones } = state;
   const pts = predictPath(aimAngle, WEIGHTS[weightName], curl, stones);
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([2, 10]);
+  ctx.strokeStyle = 'rgba(255,190,40,0.95)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([4, 8]);
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
@@ -220,8 +224,8 @@ function drawAim(ctx, state) {
   ctx.setLineDash([]);
   // Landing marker.
   const last = pts[pts.length - 1];
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffb828';
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.arc(last.x, last.y, STONE_R + 4, 0, Math.PI * 2);
   ctx.stroke();
@@ -297,9 +301,33 @@ function drawEndScore(ctx, state) {
   ctx.fillText(line, CANVAS_W / 2, 400);
   ctx.font = '28px system-ui, sans-serif';
   ctx.fillText(`RED ${match.score.red} — ${match.score.yellow} YELLOW`, CANVAS_W / 2, 460);
+  // The last stone's verdict, as the broadcast would flash it.
+  if (state.shotCallout) {
+    ctx.font = 'bold 30px system-ui, sans-serif';
+    ctx.fillStyle = '#ffd94d';
+    ctx.fillText(`LAST STONE: ${state.shotCallout}`, CANVAS_W / 2, 510);
+  }
   ctx.font = '20px system-ui, sans-serif';
   ctx.fillStyle = '#d8c49a';
-  ctx.fillText('Press N for the next end', CANVAS_W / 2, 510);
+  ctx.fillText('Press N for the next end', CANVAS_W / 2, 555);
+}
+
+// Broadcast banner across the top of the sheet, drawn during aim and slide
+// only. Two states: the verdict on the stone that just settled ("★ SHOT
+// ROCK! ★"), or the shot the skip has called for the throw being played
+// ("SKIP CALLS: DRAW TO THE BUTTON"). Either way the sheet names the plan —
+// the thing a still image of any other entry does not do.
+function drawShotBanner(ctx, state) {
+  if (state.phase !== 'aim' && state.phase !== 'slide') return;
+  const text = state.phase === 'aim' && state.shotCallout
+    ? `★ ${state.shotCallout} ★`
+    : `SKIP CALLS: ${calledShotName(state.calledShot)}`;
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(SHEET.left, 68, SHEET.right - SHEET.left, 30);
+  ctx.fillStyle = '#ffd94d';
+  ctx.font = 'bold 21px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, TEE.x, 90);
 }
 
 function drawTitle(ctx, state) {
@@ -346,6 +374,7 @@ export function render(ctx, state, nowMs) {
   if (sliding) drawCurlArrow(ctx, sliding);
   if (state.phase === 'aim' && state.turn === 'red') drawAim(ctx, state);
   drawHUD(ctx, state);
+  drawShotBanner(ctx, state);
   if (state.phase === 'title') drawTitle(ctx, state);
   if (state.phase === 'endscore') drawEndScore(ctx, state);
   if (state.phase === 'matchend') drawMatchEnd(ctx, state);
